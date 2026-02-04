@@ -3,103 +3,134 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Product Management Dashboard</title>
+    <title>Product Dashboard</title>
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
-        .product-img { width: 50px; height: 50px; object-fit: cover; border-radius: 5px; border: 1px solid #dee2e6; }
-        tr { cursor: pointer; }
-        tr:hover { background-color: #f8f9fa !important; }
-        .table-responsive { min-height: 400px; }
+        /* Custom styles */
+        body { padding: 20px; background-color: #f8f9fa; }
+        .product-img { width: 50px; height: 50px; object-fit: cover; border-radius: 4px; }
+        .sortable { cursor: pointer; user-select: none; }
+        .sortable:hover { background-color: #f1f1f1; }
+        /* Tooltip row hover effect */
+        tr:hover { background-color: #f1f1f1; cursor: pointer; }
     </style>
 </head>
-<body class="bg-light">
+<body>
 
-    <div class="container bg-white p-4 mt-4 shadow-sm rounded">
-        <h2 class="mb-4 text-primary fw-bold">Product Management Dashboard</h2>
-        
-        <!-- Toolbar: Search, Create, Export -->
-        <div class="row g-3 mb-3">
+    <div class="container bg-white p-4 shadow rounded">
+        <h2 class="mb-4 text-center">Product Management Dashboard</h2>
+
+        <!-- Controls Area -->
+        <div class="row mb-3 align-items-end">
+            <!-- Search -->
             <div class="col-md-4">
-                <input type="text" id="searchInput" class="form-control" placeholder="Search by title...">
+                <label class="form-label">Search by Title</label>
+                <input type="text" id="search_txt" class="form-control" placeholder="Type to search..." oninput="handleSearch()">
             </div>
-            <div class="col-md-8 text-end">
-                <button class="btn btn-success me-2" onclick="openCreateModal()">+ Create New Product</button>
-                <button class="btn btn-secondary" onclick="exportCSV()">Export CSV</button>
+            
+            <!-- Page Size -->
+            <div class="col-md-2">
+                <label class="form-label">Items per page</label>
+                <select id="rows_per_page" class="form-select" onchange="handlePageSize()">
+                    <option value="5">5</option>
+                    <option value="10" selected>10</option>
+                    <option value="20">20</option>
+                </select>
+            </div>
+
+            <!-- Buttons -->
+            <div class="col-md-6 text-end">
+                <button class="btn btn-success me-2" onclick="exportToCSV()">Export CSV</button>
+                <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createModal">Create New Product</button>
             </div>
         </div>
 
-        <!-- Per Page Selector -->
-        <div class="d-flex align-items-center mb-3">
-            <label class="me-2">Items per page:</label>
-            <select id="pageSize" class="form-select w-auto" onchange="changePageSize()">
-                <option value="5">5</option>
-                <option value="10" selected>10</option>
-                <option value="20">20</option>
-            </select>
-        </div>
-
-        <!-- Data Table -->
+        <!-- Table -->
         <div class="table-responsive">
-            <table class="table table-hover border">
+            <table class="table table-bordered table-hover">
                 <thead class="table-dark">
                     <tr>
                         <th>ID</th>
-                        <th onclick="sortTable('title')" style="cursor:pointer">Title ↕</th>
-                        <th onclick="sortTable('price')" style="cursor:pointer">Price ↕</th>
+                        <th class="sortable" onclick="handleSort('title')">Title <span>&#8693;</span></th>
+                        <th class="sortable" onclick="handleSort('price')">Price <span>&#8693;</span></th>
                         <th>Category</th>
-                        <th>Images</th>
-                        <th>Actions</th>
+                        <th>Image</th>
                     </tr>
                 </thead>
-                <tbody id="productTableBody">
-                    <!-- Dữ liệu sẽ tự động đổ vào đây -->
+                <tbody id="product_table_body">
+                    <!-- Data loads here -->
                 </tbody>
             </table>
         </div>
 
         <!-- Pagination -->
         <nav>
-            <ul class="pagination justify-content-center" id="pagination"></ul>
+            <ul class="pagination justify-content-center" id="pagination_controls">
+                <!-- Pagination buttons load here -->
+            </ul>
         </nav>
     </div>
 
-    <!-- Modal for Detail / Edit / Create -->
-    <div class="modal fade" id="productModal" tabindex="-1" aria-hidden="true">
+    <!-- ================= MODALS ================= -->
+
+    <!-- Create Modal -->
+    <div class="modal fade" id="createModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="modalTitle">Product Information</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <h5 class="modal-title">Create New Product</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <form id="productForm">
-                        <input type="hidden" id="prodId">
-                        <div class="mb-3">
-                            <label class="form-label">Title</label>
-                            <input type="text" id="prodTitle" class="form-control" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Price ($)</label>
-                            <input type="number" id="prodPrice" class="form-control" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Description</label>
-                            <textarea id="prodDesc" class="form-control" rows="3" required></textarea>
-                        </div>
-                    </form>
+                    <input type="text" id="c_title" class="form-control mb-2" placeholder="Title">
+                    <input type="number" id="c_price" class="form-control mb-2" placeholder="Price">
+                    <textarea id="c_desc" class="form-control mb-2" placeholder="Description"></textarea>
+                    <input type="number" id="c_categoryId" class="form-control mb-2" placeholder="Category ID (e.g., 1)" value="1">
+                    <input type="text" id="c_image" class="form-control mb-2" placeholder="Image URL" value="https://placeimg.com/640/480/any">
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                    <button type="button" class="btn btn-primary" onclick="saveProduct()">Save Changes</button>
+                    <button type="button" class="btn btn-primary" onclick="createProduct()">Create</button>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Bootstrap 5 JS Bundle (Phải có để chạy Modal) -->
+    <!-- View/Edit Modal -->
+    <div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Product Details</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="text-center mb-3">
+                        <img id="e_img_preview" src="" alt="Product Image" style="max-height: 150px; border-radius: 5px;">
+                    </div>
+                    <label>ID:</label>
+                    <input type="text" id="e_id" class="form-control mb-2" disabled>
+                    
+                    <label>Title:</label>
+                    <input type="text" id="e_title" class="form-control mb-2">
+                    
+                    <label>Price:</label>
+                    <input type="number" id="e_price" class="form-control mb-2">
+                    
+                    <label>Description:</label>
+                    <textarea id="e_desc" class="form-control mb-2" rows="3"></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary" onclick="updateProduct()">Update</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <!-- File logic của bạn -->
-    <script src="db.js"></script>
+    <script src="main.js"></script>
 </body>
 </html>

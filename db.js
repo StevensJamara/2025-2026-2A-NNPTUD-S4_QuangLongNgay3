@@ -1,204 +1,262 @@
 let allProducts = [];
 let filteredProducts = [];
 let currentPage = 1;
-let pageSize = 10;
-let sortOrder = { title: 'asc', price: 'asc' };
-let productModal;
+let rowsPerPage = 10;
+let sortDirection = 1; // 1 = asc, -1 = desc
 
-const apiURL = "https://api.escuelajs.co/api/v1/products";
+const API_URL = "https://api.escuelajs.co/api/v1/products";
 
-// 1. Khi trang web load xong
-document.addEventListener('DOMContentLoaded', () => {
-    // Khởi tạo Modal của Bootstrap
-    const modalEl = document.getElementById('productModal');
-    if (modalEl) {
-        productModal = new bootstrap.Modal(modalEl);
-    }
-    
-    // Gọi API lấy dữ liệu
-    fetchProducts();
-
-    // Lắng nghe sự kiện tìm kiếm
-    document.getElementById('searchInput').addEventListener('input', handleSearch);
-});
-
-// 2. Hàm lấy dữ liệu từ API
-async function fetchProducts() {
+// ----- 1. Load Data -----
+async function LoadData() {
     try {
-        const response = await fetch(apiURL);
-        const data = await response.json();
-        allProducts = data;
+        // Fetching all products to handle client-side sorting and pagination smoothly
+        let res = await fetch(API_URL);
+        allProducts = await res.json();
+        
+        // Initial setup
         filteredProducts = [...allProducts];
         renderTable();
     } catch (error) {
-        console.error("Error fetching data:", error);
-        alert("Cannot load data from API!");
+        console.error("Error loading data:", error);
     }
 }
 
-// 3. Hàm xử lý ảnh (Dùng để sửa lỗi ảnh "trắng" hoặc link hỏng)
-function getCleanImageUrl(item) {
-    try {
-        let url = "";
-        if (item.images && item.images.length > 0) url = item.images[0];
-        else if (item.category && item.category.image) url = item.category.image;
-
-        if (typeof url === 'string') {
-            url = url.replace(/[\[\]"]/g, ""); // Xóa [ ] "
-        }
-
-        if (!url || url.includes("placeimg.com") || !url.startsWith("http")) {
-            return "https://placehold.co/100x100?text=No+Image";
-        }
-        return url;
-    } catch (e) {
-        return "https://placehold.co/100x100?text=Error";
-    }
-}
-
-// 4. Hàm hiển thị bảng dữ liệu
+// ----- 2. Render Table & Pagination -----
 function renderTable() {
-    const tbody = document.getElementById('productTableBody');
-    if (!tbody) return;
-    tbody.innerHTML = '';
+    let body = document.getElementById("product_table_body");
+    body.innerHTML = '';
 
-    const start = (currentPage - 1) * pageSize;
-    const end = start + parseInt(pageSize);
-    const paginatedItems = filteredProducts.slice(start, end);
+    // Calculate pagination slice
+    let start = (currentPage - 1) * rowsPerPage;
+    let end = start + Number(rowsPerPage);
+    let paginatedData = filteredProducts.slice(start, end);
 
-    paginatedItems.forEach(item => {
-        const imgUrl = getCleanImageUrl(item);
-        const categoryName = item.category ? item.category.name : "N/A";
+    for (const p of paginatedData) {
+        // Clean up image URL (API sometimes returns array with brackets in string)
+        let imgUrl = p.images && p.images.length > 0 ? p.images[0] : "https://via.placeholder.com/50";
+        // Remove extra characters if API returns ["url"] string format
+        imgUrl = imgUrl.replace(/[\[\]"]/g, '');
 
-        const row = `
-            <tr title="${item.description}">
-                <td>${item.id}</td>
-                <td class="fw-medium">${item.title}</td>
-                <td class="text-success fw-bold">$${item.price}</td>
-                <td><span class="badge bg-info text-dark">${categoryName}</span></td>
-                <td>
-                    <img src="${imgUrl}" class="product-img" onerror="this.src='https://placehold.co/50?text=Err'">
-                </td>
-                <td>
-                    <button class="btn btn-sm btn-outline-primary" onclick="viewDetail(${item.id})">Detail / Edit</button>
-                </td>
+        // Description is added as a title attribute for hover effect
+        let rowHtml = `
+            <tr onclick="openEditModal(${p.id})" title="${p.description}">
+                <td>${p.id}</td>
+                <td>${p.title}</td>
+                <td>$${p.price}</td>
+                <td>${p.category ? p.category.name : 'N/A'}</td>
+                <td><img src="${imgUrl}" class="product-img" onerror="this.src='https://via.placeholder.com/50'"></td>
             </tr>
         `;
-        tbody.innerHTML += row;
-    });
-
+        body.innerHTML += rowHtml;
+    }
     renderPagination();
 }
 
-// 5. Tìm kiếm
-function handleSearch(e) {
-    const text = e.target.value.toLowerCase();
-    filteredProducts = allProducts.filter(p => p.title.toLowerCase().includes(text));
-    currentPage = 1;
-    renderTable();
-}
-
-// 6. Sắp xếp
-function sortTable(column) {
-    const order = sortOrder[column] === 'asc' ? 'desc' : 'asc';
-    sortOrder[column] = order;
-
-    filteredProducts.sort((a, b) => {
-        let vA = a[column];
-        let vB = b[column];
-        if (column === 'price') { vA = parseFloat(vA); vB = parseFloat(vB); }
-        if (vA < vB) return order === 'asc' ? -1 : 1;
-        if (vA > vB) return order === 'asc' ? 1 : -1;
-        return 0;
-    });
-    renderTable();
-}
-
-// 7. Phân trang
 function renderPagination() {
-    const totalPages = Math.ceil(filteredProducts.length / pageSize);
-    const paginationEl = document.getElementById('pagination');
-    let html = '';
+    let container = document.getElementById("pagination_controls");
+    container.innerHTML = '';
     
+    let totalPages = Math.ceil(filteredProducts.length / rowsPerPage);
+
+    // Previous Button
+    container.innerHTML += `<li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
+        <a class="page-link" href="#" onclick="changePage(${currentPage - 1})">Previous</a>
+    </li>`;
+
+    // Page Numbers (Simple logic: show current, prev, next)
     for (let i = 1; i <= totalPages; i++) {
-        if (totalPages > 10 && (i > 3 && i < totalPages - 2)) {
-            if (i === 4) html += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
-            continue;
-        }
-        html += `
-            <li class="page-item ${i === currentPage ? 'active' : ''}">
+        // Show only limited pages for cleaner UI if lots of pages
+        if (i === 1 || i === totalPages || (i >= currentPage - 1 && i <= currentPage + 1)) {
+            let active = i === currentPage ? 'active' : '';
+            container.innerHTML += `<li class="page-item ${active}">
                 <a class="page-link" href="#" onclick="changePage(${i})">${i}</a>
             </li>`;
+        } else if (i === currentPage - 2 || i === currentPage + 2) {
+             container.innerHTML += `<li class="page-item disabled"><a class="page-link">...</a></li>`;
+        }
     }
-    paginationEl.innerHTML = html;
+
+    // Next Button
+    container.innerHTML += `<li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
+        <a class="page-link" href="#" onclick="changePage(${currentPage + 1})">Next</a>
+    </li>`;
 }
 
-function changePage(p) { currentPage = p; renderTable(); }
-function changePageSize() { pageSize = document.getElementById('pageSize').value; currentPage = 1; renderTable(); }
+function changePage(page) {
+    let totalPages = Math.ceil(filteredProducts.length / rowsPerPage);
+    if (page < 1 || page > totalPages) return;
+    currentPage = page;
+    renderTable();
+}
 
-// 8. Export CSV
-function exportCSV() {
-    const start = (currentPage - 1) * pageSize;
-    const currentData = filteredProducts.slice(start, start + parseInt(pageSize));
+function handlePageSize() {
+    rowsPerPage = Number(document.getElementById("rows_per_page").value);
+    currentPage = 1; // Reset to first page
+    renderTable();
+}
+
+// ----- 3. Search (OnChanged) -----
+function handleSearch() {
+    let keyword = document.getElementById("search_txt").value.toLowerCase();
     
-    let csv = "ID,Title,Price,Category\n";
-    currentData.forEach(p => {
-        csv += `${p.id},"${p.title.replace(/"/g, '""')}",${p.price},"${p.category ? p.category.name : ''}"\n`;
+    // Filter from original allProducts
+    filteredProducts = allProducts.filter(p => 
+        p.title.toLowerCase().includes(keyword)
+    );
+    
+    currentPage = 1; // Reset to first page
+    renderTable();
+}
+
+// ----- 4. Sorting -----
+function handleSort(column) {
+    // Toggle direction
+    sortDirection = sortDirection * -1;
+
+    filteredProducts.sort((a, b) => {
+        let valA = a[column];
+        let valB = b[column];
+
+        if (typeof valA === 'string') valA = valA.toLowerCase();
+        if (typeof valB === 'string') valB = valB.toLowerCase();
+
+        if (valA < valB) return -1 * sortDirection;
+        if (valA > valB) return 1 * sortDirection;
+        return 0;
     });
 
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.setAttribute("download", "data.csv");
-    link.click();
+    renderTable();
 }
 
-// 9. Modal Logic (Create / Edit)
-function openCreateModal() {
-    document.getElementById('productForm').reset();
-    document.getElementById('prodId').value = "";
-    document.getElementById('modalTitle').innerText = "Create New Product";
-    productModal.show();
-}
+// ----- 5. Modals & CRUD Operations -----
 
-async function viewDetail(id) {
-    try {
-        const res = await fetch(`${apiURL}/${id}`);
-        const p = await res.json();
-        
-        document.getElementById('modalTitle').innerText = "Edit Product";
-        document.getElementById('prodId').value = p.id;
-        document.getElementById('prodTitle').value = p.title;
-        document.getElementById('prodPrice').value = p.price;
-        document.getElementById('prodDesc').value = p.description;
-        
-        productModal.show();
-    } catch (e) { alert("Error loading details!"); }
-}
+// Create Product
+async function createProduct() {
+    let title = document.getElementById("c_title").value;
+    let price = document.getElementById("c_price").value;
+    let description = document.getElementById("c_desc").value;
+    let categoryId = document.getElementById("c_categoryId").value;
+    let image = document.getElementById("c_image").value;
 
-async function saveProduct() {
-    const id = document.getElementById('prodId').value;
-    const data = {
-        title: document.getElementById('prodTitle').value,
-        price: parseInt(document.getElementById('prodPrice').value),
-        description: document.getElementById('prodDesc').value,
-        categoryId: 1, // Bắt buộc cho API Platzi
-        images: ["https://i.imgur.com/QkIa5tT.jpeg"] // Ảnh mẫu của bạn
+    let payload = {
+        title: title,
+        price: Number(price),
+        description: description,
+        categoryId: Number(categoryId),
+        images: [image]
     };
 
-    const method = id ? 'PUT' : 'POST';
-    const url = id ? `${apiURL}/${id}` : apiURL;
+    let res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    });
 
-    try {
-        const res = await fetch(url, {
-            method: method,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(data)
-        });
-        if (res.ok) {
-            alert("Success!");
-            productModal.hide();
-            fetchProducts();
-        }
-    } catch (e) { alert("Error saving product!"); }
+    if (res.ok) {
+        alert("Product Created Successfully!");
+        // Hide modal
+        const modal = bootstrap.Modal.getInstance(document.getElementById('createModal'));
+        modal.hide();
+        // Reload data
+        LoadData();
+    } else {
+        alert("Error creating product");
+    }
 }
+
+// Open Edit Modal (View Details)
+function openEditModal(id) {
+    // Find item in local data to show instantly
+    let product = allProducts.find(p => p.id == id);
+    if (!product) return;
+
+    document.getElementById("e_id").value = product.id;
+    document.getElementById("e_title").value = product.title;
+    document.getElementById("e_price").value = product.price;
+    document.getElementById("e_desc").value = product.description;
+    
+    // Handle image preview
+    let imgUrl = product.images && product.images.length > 0 ? product.images[0] : "";
+    imgUrl = imgUrl.replace(/[\[\]"]/g, '');
+    document.getElementById("e_img_preview").src = imgUrl;
+
+    // Show Bootstrap Modal
+    const modal = new bootstrap.Modal(document.getElementById('editModal'));
+    modal.show();
+}
+
+// Update Product
+async function updateProduct() {
+    let id = document.getElementById("e_id").value;
+    let title = document.getElementById("e_title").value;
+    let price = document.getElementById("e_price").value;
+    let description = document.getElementById("e_desc").value;
+
+    let payload = {
+        title: title,
+        price: Number(price),
+        description: description
+    };
+
+    let res = await fetch(`${API_URL}/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    });
+
+    if (res.ok) {
+        alert("Product Updated!");
+        // Hide modal (Manual close trick for BS5 vanilla if instance not stored globally)
+        const modalEl = document.getElementById('editModal');
+        const modal = bootstrap.Modal.getInstance(modalEl); 
+        modal.hide();
+        
+        LoadData();
+    } else {
+        alert("Error updating product");
+    }
+}
+
+// ----- 6. Export CSV -----
+function exportToCSV() {
+    if (filteredProducts.length === 0) {
+        alert("No data to export");
+        return;
+    }
+
+    // Add BOM (\uFEFF) so Excel opens it correctly with special characters
+    let csvContent = "data:text/csv;charset=utf-8,\uFEFF";
+    
+    // Header
+    csvContent += "ID,Title,Price,Category,Description\n";
+
+    // Rows
+    filteredProducts.forEach(p => {
+        // Handle null values and escape quotes
+        let title = p.title ? p.title.replace(/"/g, '""') : "";
+        let desc = p.description ? p.description.replace(/"/g, '""') : "";
+        let catName = p.category ? p.category.name : "N/A";
+
+        let row = [
+            p.id, 
+            `"${title}"`, 
+            p.price,
+            `"${catName}"`,
+            `"${desc}"`
+        ];
+        csvContent += row.join(",") + "\n";
+    });
+
+    // CORRECTION HERE: changed TXTncodURI to encodeURI
+    let encodedUri = encodeURI(csvContent);
+    
+    let link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", "products_export.csv");
+    document.body.appendChild(link); // Required for Firefox
+    link.click();
+    document.body.removeChild(link);
+}
+
+// Initial Load
+LoadData();
