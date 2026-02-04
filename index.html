@@ -3,20 +3,33 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Product Dashboard</title>
+    <title>Product Management Dashboard</title>
+    <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+    <style>
+        .product-img { width: 50px; height: 50px; object-fit: cover; border-radius: 5px; border: 1px solid #dee2e6; }
+        tr { cursor: pointer; }
+        tr:hover { background-color: #f8f9fa !important; }
+        .table-responsive { min-height: 400px; }
+    </style>
 </head>
-<body>
-    <div class="container mt-4">
-        <h2 class="mb-4">Product Management Dashboard</h2>
+<body class="bg-light">
+
+    <div class="container bg-white p-4 mt-4 shadow-sm rounded">
+        <h2 class="mb-4 text-primary fw-bold">Product Management Dashboard</h2>
         
-        <div class="d-flex justify-content-between mb-3">
-            <input type="text" id="searchInput" class="form-control w-25" placeholder="Search by title...">
-            <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#createModal">Create New Product</button>
-            <button class="btn btn-secondary" onclick="exportCSV()">Export CSV</button>
+        <!-- Toolbar: Search, Create, Export -->
+        <div class="row g-3 mb-3">
+            <div class="col-md-4">
+                <input type="text" id="searchInput" class="form-control" placeholder="Search by title...">
+            </div>
+            <div class="col-md-8 text-end">
+                <button class="btn btn-success me-2" onclick="openCreateModal()">+ Create New Product</button>
+                <button class="btn btn-secondary" onclick="exportCSV()">Export CSV</button>
+            </div>
         </div>
 
+        <!-- Per Page Selector -->
         <div class="d-flex align-items-center mb-3">
             <label class="me-2">Items per page:</label>
             <select id="pageSize" class="form-select w-auto" onchange="changePageSize()">
@@ -26,21 +39,24 @@
             </select>
         </div>
 
-        <table class="table table-hover table-bordered shadow-sm">
-            <thead class="table-dark">
-                <tr>
-                    <th>ID</th>
-                    <th onclick="sortTable('title')" style="cursor:pointer">Title ↕</th>
-                    <th onclick="sortTable('price')" style="cursor:pointer">Price ↕</th>
-                    <th>Category</th>
-                    <th>Images</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody id="productTableBody">
-                <!-- Data will be injected here -->
-            </tbody>
-        </table>
+        <!-- Data Table -->
+        <div class="table-responsive">
+            <table class="table table-hover border">
+                <thead class="table-dark">
+                    <tr>
+                        <th>ID</th>
+                        <th onclick="sortTable('title')" style="cursor:pointer">Title ↕</th>
+                        <th onclick="sortTable('price')" style="cursor:pointer">Price ↕</th>
+                        <th>Category</th>
+                        <th>Images</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="productTableBody">
+                    <!-- Dữ liệu sẽ tự động đổ vào đây -->
+                </tbody>
+            </table>
+        </div>
 
         <!-- Pagination -->
         <nav>
@@ -48,8 +64,42 @@
         </nav>
     </div>
 
-    <!-- Modal Detail/Edit & Create sẽ thêm ở Giai đoạn 3 -->
+    <!-- Modal for Detail / Edit / Create -->
+    <div class="modal fade" id="productModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalTitle">Product Information</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="productForm">
+                        <input type="hidden" id="prodId">
+                        <div class="mb-3">
+                            <label class="form-label">Title</label>
+                            <input type="text" id="prodTitle" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Price ($)</label>
+                            <input type="number" id="prodPrice" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Description</label>
+                            <textarea id="prodDesc" class="form-control" rows="3" required></textarea>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary" onclick="saveProduct()">Save Changes</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap 5 JS Bundle (Phải có để chạy Modal) -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- File logic của bạn -->
     <script src="db.js"></script>
 </body>
 </html>

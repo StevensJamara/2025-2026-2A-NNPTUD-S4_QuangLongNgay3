@@ -1,0 +1,13 @@
+.product-img {
+    width: 50px;
+    height: 50px;
+    object-fit: cover; /* Giúp ảnh không bị méo khi kích thước gốc không vuông */
+    background-color: #f8f9fa;
+    display: block;
+}
+
+/* Thêm hiệu ứng khi di chuột vào dòng như yêu cầu */
+tbody tr:hover {
+    background-color: #f1f3f5 !important;
+    cursor: pointer;
+}   

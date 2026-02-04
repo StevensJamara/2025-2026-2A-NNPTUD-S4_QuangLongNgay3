@@ -3,142 +3,202 @@ let filteredProducts = [];
 let currentPage = 1;
 let pageSize = 10;
 let sortOrder = { title: 'asc', price: 'asc' };
+let productModal;
 
 const apiURL = "https://api.escuelajs.co/api/v1/products";
 
-// Fetch dữ liệu ban đầu
+// 1. Khi trang web load xong
+document.addEventListener('DOMContentLoaded', () => {
+    // Khởi tạo Modal của Bootstrap
+    const modalEl = document.getElementById('productModal');
+    if (modalEl) {
+        productModal = new bootstrap.Modal(modalEl);
+    }
+    
+    // Gọi API lấy dữ liệu
+    fetchProducts();
+
+    // Lắng nghe sự kiện tìm kiếm
+    document.getElementById('searchInput').addEventListener('input', handleSearch);
+});
+
+// 2. Hàm lấy dữ liệu từ API
 async function fetchProducts() {
     try {
         const response = await fetch(apiURL);
-        allProducts = await response.json();
+        const data = await response.json();
+        allProducts = data;
         filteredProducts = [...allProducts];
         renderTable();
     } catch (error) {
         console.error("Error fetching data:", error);
+        alert("Cannot load data from API!");
     }
 }
 
-// Hàm render bảng
+// 3. Hàm xử lý ảnh (Dùng để sửa lỗi ảnh "trắng" hoặc link hỏng)
+function getCleanImageUrl(item) {
+    try {
+        let url = "";
+        if (item.images && item.images.length > 0) url = item.images[0];
+        else if (item.category && item.category.image) url = item.category.image;
+
+        if (typeof url === 'string') {
+            url = url.replace(/[\[\]"]/g, ""); // Xóa [ ] "
+        }
+
+        if (!url || url.includes("placeimg.com") || !url.startsWith("http")) {
+            return "https://placehold.co/100x100?text=No+Image";
+        }
+        return url;
+    } catch (e) {
+        return "https://placehold.co/100x100?text=Error";
+    }
+}
+
+// 4. Hàm hiển thị bảng dữ liệu
 function renderTable() {
+    const tbody = document.getElementById('productTableBody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
     const start = (currentPage - 1) * pageSize;
     const end = start + parseInt(pageSize);
     const paginatedItems = filteredProducts.slice(start, end);
 
-    const tbody = document.getElementById('productTableBody');
-    tbody.innerHTML = '';
-
     paginatedItems.forEach(item => {
-        // Lấy ảnh đầu tiên trong mảng và làm sạch nó
-        const imgUrl = cleanImageUrl(item.images[0]);
+        const imgUrl = getCleanImageUrl(item);
+        const categoryName = item.category ? item.category.name : "N/A";
 
         const row = `
             <tr title="${item.description}">
                 <td>${item.id}</td>
-                <td>${item.title}</td>
-                <td>$${item.price}</td>
-                <td>${item.category.name}</td>
+                <td class="fw-medium">${item.title}</td>
+                <td class="text-success fw-bold">$${item.price}</td>
+                <td><span class="badge bg-info text-dark">${categoryName}</span></td>
                 <td>
-                    <img src="${imgUrl}" 
-                    alt="${item.title}"
-                    class="product-img rounded border"
-                    onerror="this.src='https://placehold.co/150?text=Not+Found'">
+                    <img src="${imgUrl}" class="product-img" onerror="this.src='https://placehold.co/50?text=Err'">
                 </td>
                 <td>
-                    <button class="btn btn-sm btn-info text-white" onclick="viewDetail(${item.id})">Detail</button>
+                    <button class="btn btn-sm btn-outline-primary" onclick="viewDetail(${item.id})">Detail / Edit</button>
                 </td>
             </tr>
         `;
         tbody.innerHTML += row;
     });
+
     renderPagination();
 }
 
-// Tìm kiếm (onChanged)
-document.getElementById('searchInput').addEventListener('input', (e) => {
+// 5. Tìm kiếm
+function handleSearch(e) {
     const text = e.target.value.toLowerCase();
     filteredProducts = allProducts.filter(p => p.title.toLowerCase().includes(text));
     currentPage = 1;
     renderTable();
-});
+}
 
-// Sắp xếp
+// 6. Sắp xếp
 function sortTable(column) {
     const order = sortOrder[column] === 'asc' ? 'desc' : 'asc';
     sortOrder[column] = order;
-    
+
     filteredProducts.sort((a, b) => {
-        if (a[column] < b[column]) return order === 'asc' ? -1 : 1;
-        if (a[column] > b[column]) return order === 'asc' ? 1 : -1;
+        let vA = a[column];
+        let vB = b[column];
+        if (column === 'price') { vA = parseFloat(vA); vB = parseFloat(vB); }
+        if (vA < vB) return order === 'asc' ? -1 : 1;
+        if (vA > vB) return order === 'asc' ? 1 : -1;
         return 0;
     });
     renderTable();
 }
 
-// Phân trang
+// 7. Phân trang
 function renderPagination() {
     const totalPages = Math.ceil(filteredProducts.length / pageSize);
-    let paginationHTML = '';
+    const paginationEl = document.getElementById('pagination');
+    let html = '';
+    
     for (let i = 1; i <= totalPages; i++) {
-        paginationHTML += `<li class="page-item ${i === currentPage ? 'active' : ''}">
-            <a class="page-link" href="#" onclick="changePage(${i})">${i}</a>
-        </li>`;
+        if (totalPages > 10 && (i > 3 && i < totalPages - 2)) {
+            if (i === 4) html += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+            continue;
+        }
+        html += `
+            <li class="page-item ${i === currentPage ? 'active' : ''}">
+                <a class="page-link" href="#" onclick="changePage(${i})">${i}</a>
+            </li>`;
     }
-    document.getElementById('pagination').innerHTML = paginationHTML;
+    paginationEl.innerHTML = html;
 }
 
-function changePage(page) {
-    currentPage = page;
-    renderTable();
-}
+function changePage(p) { currentPage = p; renderTable(); }
+function changePageSize() { pageSize = document.getElementById('pageSize').value; currentPage = 1; renderTable(); }
 
-function changePageSize() {
-    pageSize = document.getElementById('pageSize').value;
-    currentPage = 1;
-    renderTable();
-}
-
-// Export CSV
+// 8. Export CSV
 function exportCSV() {
     const start = (currentPage - 1) * pageSize;
-    const end = start + parseInt(pageSize);
-    const currentData = filteredProducts.slice(start, end);
-
-    let csvContent = "data:text/csv;charset=utf-8,ID,Title,Price,Category\n";
-    currentData.forEach(row => {
-        csvContent += `${row.id},"${row.title}",${row.price},"${row.category.name}"\n`;
+    const currentData = filteredProducts.slice(start, start + parseInt(pageSize));
+    
+    let csv = "ID,Title,Price,Category\n";
+    currentData.forEach(p => {
+        csv += `${p.id},"${p.title.replace(/"/g, '""')}",${p.price},"${p.category ? p.category.name : ''}"\n`;
     });
 
-    const encodedUri = encodeURI(csvContent);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "products.csv");
-    document.body.appendChild(link);
+    link.href = URL.createObjectURL(blob);
+    link.setAttribute("download", "data.csv");
     link.click();
 }
 
-// Hàm xử lý URL ảnh để tránh lỗi dữ liệu từ API
-function cleanImageUrl(url) {
-    if (!url) return 'https://placehold.co/150?text=No+Image';
+// 9. Modal Logic (Create / Edit)
+function openCreateModal() {
+    document.getElementById('productForm').reset();
+    document.getElementById('prodId').value = "";
+    document.getElementById('modalTitle').innerText = "Create New Product";
+    productModal.show();
+}
+
+async function viewDetail(id) {
+    try {
+        const res = await fetch(`${apiURL}/${id}`);
+        const p = await res.json();
+        
+        document.getElementById('modalTitle').innerText = "Edit Product";
+        document.getElementById('prodId').value = p.id;
+        document.getElementById('prodTitle').value = p.title;
+        document.getElementById('prodPrice').value = p.price;
+        document.getElementById('prodDesc').value = p.description;
+        
+        productModal.show();
+    } catch (e) { alert("Error loading details!"); }
+}
+
+async function saveProduct() {
+    const id = document.getElementById('prodId').value;
+    const data = {
+        title: document.getElementById('prodTitle').value,
+        price: parseInt(document.getElementById('prodPrice').value),
+        description: document.getElementById('prodDesc').value,
+        categoryId: 1, // Bắt buộc cho API Platzi
+        images: ["https://i.imgur.com/QkIa5tT.jpeg"] // Ảnh mẫu của bạn
+    };
+
+    const method = id ? 'PUT' : 'POST';
+    const url = id ? `${apiURL}/${id}` : apiURL;
 
     try {
-        // 1. Xử lý trường hợp URL bị bọc trong ngoặc vuông và nháy kép dư thừa
-        // Ví dụ: ["https://i.imgur.com/xyz.jpg"] -> https://i.imgur.com/xyz.jpg
-        let cleaned = url.replace(/[\[\]"]/g, "");
-
-        // 2. Xử lý trường hợp dịch vụ placeimg.com (đã chết)
-        // Nếu link chứa 'placeimg.com', ta đổi sang placeholder khác
-        if (cleaned.includes('placeimg.com')) {
-            return `https://placehold.co/150?text=Broken+Link`;
+        const res = await fetch(url, {
+            method: method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        if (res.ok) {
+            alert("Success!");
+            productModal.hide();
+            fetchProducts();
         }
-
-        // 3. Kiểm tra xem có phải link thật không
-        if (!cleaned.startsWith('http')) {
-            return 'https://placehold.co/150?text=Invalid+URL';
-        }
-
-        return cleaned;
-    } catch (error) {
-        return 'https://placehold.co/150?text=Error';
-    }
+    } catch (e) { alert("Error saving product!"); }
 }
-fetchProducts();
